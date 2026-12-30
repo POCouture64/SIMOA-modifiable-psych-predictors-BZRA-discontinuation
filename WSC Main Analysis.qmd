@@ -5,5 +5,38 @@ format: html
 editor: visual
 ---
 
-## 
+## Main Analysis
+
+This code compares three models of BZRA discontinuation in older adults using 
+the SIMOA dataset (N = 422, including 115 who discontinued/reduced use):
+
+- Psychological model: validated measures of psychological individual differences 
+that are not specific to BZRAs
+
+- Clinical and BZRA-specific model: clinical and medication factors, and 
+study-specific BZRA composites, including discontinuation self-efficacy
+
+- Full model: candidates from both sets plus sociodemographic factors
+
+The primary aim is to compare how well the psychological model and the clinical 
+and BZRA-specific model discriminate between people who did and did not 
+discontinue. Secondary comparisons assess each against the full model.
+
+Predictors are selected separately for each model using VSURF, repeated within 
+each cross-validation fold. Models are compared using cross-validated AUC and 
+DeLong's test, which has known limitations for nested models. Sensitivity 
+analyses remove discontinuation self-efficacy and add age and sex to all models.
+
+This is an exploratory secondary analysis that builds on the SIMOA manuscript 
+submitted to the Journal of Sleep Research, which compared the psychological 
+model with the full model. The data are cross-sectional, so the results describe 
+associations and not causes.
+
+The code is openly available so that others can review the methods. The full 
+SIMOA dataset is not publicly available because of ethics restrictions. A 
+limited, de-identified dataset containing the variables used in this analysis is 
+provided so that others can run the code and verify the results.
+
+
+
 
