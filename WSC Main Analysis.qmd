@@ -38,5 +38,93 @@ limited, de-identified dataset containing the variables used in this analysis is
 provided so that others can run the code and verify the results.
 
 
+## Load Data
+```{r}
+#| label: Loading Data
+
+library(readr)
+
+SIMOA_raw <- read_csv("SIMOA Report.csv")
+```
+
+## Eligibility 
+```{r}
+#| label: Eligibility Screening
+
+######
+# Participant Inclusion/Exclusion Criteria
+# 1. Age ≥65 years (age_cat == 1, or age_cat == 0 with age >= 65)
+# 2. Selected at least one of 14 specified BZRAs
+# 3. Answered discontinuation outcome (freq_dich)
+# 4. Canadian resident (prov_terr != 14)
+######
+
+library(dplyr)
+library(here)
+
+# Output folder for this chunk
+out_dir <- here("outputs", "01_sample_selection")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Private folder for participant-level data (listed in .gitignore)
+private_dir <- here("data", "private")
+dir.create(private_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Check that the BZRA checkbox columns are the 14 expected
+bzra_cols <- grep("^c_sp___", names(SIMOA_raw), value = TRUE)
+if (length(bzra_cols) != 14) {
+  warning("Expected 14 c_sp___ columns but found ", length(bzra_cols), ": ",
+          paste(bzra_cols, collapse = ", "))
+}
+
+# Apply criteria in order
+step_age <- SIMOA_raw %>%
+  dplyr::filter(age_cat == 1 | (age_cat == 0 & age >= 65))
+
+step_bzra <- step_age %>%
+  dplyr::filter(if_any(all_of(bzra_cols), ~ .x %in% 1))
+
+step_outcome <- step_bzra %>%
+  dplyr::filter(!is.na(freq_dich))
+
+# filter() also drops missing values, so count them separately
+n_non_canadian <- sum(step_outcome$prov_terr %in% 14)
+n_missing_prov <- sum(is.na(step_outcome$prov_terr))
+
+SIMOA_eligible <- step_outcome %>%
+  dplyr::filter(prov_terr != 14)
+
+# Participant flow table
+flow_n <- c(nrow(SIMOA_raw), nrow(step_age), nrow(step_bzra),
+            nrow(step_outcome), nrow(SIMOA_eligible))
+
+exclusion_summary <- data.frame(
+  Step = c("Initial sample", "Age 65 or older", "BZRA selected",
+           "Outcome available", "Canadian resident (final sample)"),
+  N = flow_n,
+  N_Excluded = c(NA, -diff(flow_n)),
+  Pct_Retained = round(100 * flow_n / flow_n[1], 1)
+)
+
+print(exclusion_summary, row.names = FALSE)
+cat("\nExcluded at the residency step: ", n_non_canadian,
+    " non-Canadian, ", n_missing_prov, " missing province\n", sep = "")
+cat("\nOutcome distribution (freq_dich):\n")
+print(table(SIMOA_eligible$freq_dich, useNA = "ifany"))
+
+# Check against the reported sample size
+if (nrow(SIMOA_eligible) != 422) {
+  warning("Final sample is ", nrow(SIMOA_eligible), ", not the expected 422.")
+}
+
+# Save: summary goes to GitHub, participant data stays private
+write.csv(exclusion_summary,
+          file.path(out_dir, "sample_exclusion_flowchart.csv"),
+          row.names = FALSE)
+saveRDS(SIMOA_eligible, file.path(private_dir, "01_SIMOA_eligible.rds"))
+cat("\nSaved summary to:", out_dir, "\n")
+```
+
+
 
 
