@@ -1,0 +1,6 @@
+"Step","N","N_Excluded","Pct_Retained"
+"Initial sample",696,NA,100
+"Age 65 or older",575,121,82.6
+"BZRA selected",423,152,60.8
+"Outcome available",423,0,60.8
+"Canadian resident (final sample)",422,1,60.6
