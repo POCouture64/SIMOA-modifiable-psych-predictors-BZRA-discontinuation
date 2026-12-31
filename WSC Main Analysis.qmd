@@ -125,6 +125,838 @@ saveRDS(SIMOA_eligible, file.path(private_dir, "01_SIMOA_eligible.rds"))
 cat("\nSaved summary to:", out_dir, "\n")
 ```
 
+## Dropout Comparisons
+```{r}
+#| label: Dropout Comparisons
+
+# Purpose: Identify participants who left the survey before the psychological
+#          individual differences scales, and compare them with completers on
+#          variables collected before that point.
+# Input:   SIMOA_eligible (from previous chunk)
+# Output:  SIMOA_eligible with dropout_before_personality added (1 = dropout)
+# Note:    DBAS is the first psychological scale in survey order, so a missing
+#          dbas1 is used to indicate dropout. Step 1 checks this.
+
+
+out_dir <- here("outputs", "02_dropout_comparisons")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+set.seed(2026)  # Fisher's exact p-values are simulated
+
+continuous_vars  <- c("age", "med_quant", "osss_3_score", "phq2_score")
+categorical_vars <- c("sex", "gender", "prov_terr", "education",
+                      "income", "employment", "driving_freq")
+
+missing_vars <- setdiff(c(continuous_vars, categorical_vars),
+                        names(SIMOA_eligible))
+if (length(missing_vars) > 0) {
+  warning("Not found and skipped: ", paste(missing_vars, collapse = ", "))
+}
+continuous_vars  <- intersect(continuous_vars, names(SIMOA_eligible))
+categorical_vars <- intersect(categorical_vars, names(SIMOA_eligible))
+
+# Step 1: Check that a missing dbas1 means the whole block is missing
+dropout_check <- SIMOA_eligible %>%
+  dplyr::filter(is.na(dbas1)) %>%
+  dplyr::summarise(
+    n_missing_dbas1    = dplyr::n(),
+    pct_missing_dbas16 = round(100 * mean(is.na(dbas_16)), 1),
+    pct_missing_surps1 = round(100 * mean(is.na(surps1)), 1),
+    pct_missing_ciss1  = round(100 * mean(is.na(ciss1)), 1),
+    pct_missing_bfi    = round(100 * mean(is.na(reserved)), 1)
+  )
+
+cat("Step 1: Dropout proxy check\n")
+print(dropout_check)
+if (dropout_check$n_missing_dbas1 == 0) {
+  stop("No participants are missing dbas1, so there are no dropouts to compare.")
+}
+if (any(unlist(dropout_check[, -1]) < 100)) {
+  warning("Some participants missing dbas1 answered later scales. ",
+          "dbas1 may not be a clean dropout indicator.")
+}
+
+# Step 2: Define the dropout indicator and set variable types
+SIMOA_eligible <- SIMOA_eligible %>%
+  dplyr::mutate(
+    dropout_before_personality = as.integer(is.na(dbas1)),
+    dplyr::across(dplyr::all_of(continuous_vars),
+                  ~ as.numeric(as.character(.x)))
+  )
+
+dropout <- SIMOA_eligible$dropout_before_personality
+
+dropout_summary <- data.frame(
+  Group   = c("Completer", "Dropout"),
+  N       = c(sum(dropout == 0), sum(dropout == 1)),
+  Percent = round(100 * c(mean(dropout == 0), mean(dropout == 1)), 1)
+)
+cat("\nStep 2: Dropout before the psychological scales\n")
+print(dropout_summary, row.names = FALSE)
+
+# Step 3: Continuous variables (Wilcoxon rank-sum)
+continuous_comparisons <- dplyr::bind_rows(lapply(continuous_vars, function(v) {
+  completer <- na.omit(SIMOA_eligible[[v]][dropout == 0])
+  dropped   <- na.omit(SIMOA_eligible[[v]][dropout == 1])
+  if (length(completer) < 5 || length(dropped) < 5) {
+    message("Skipped ", v, ": fewer than 5 values in one group")
+    return(NULL)
+  }
+  test <- wilcox.test(completer, dropped, exact = FALSE)
+  data.frame(
+    Variable         = v,
+    Completer_N      = length(completer),
+    Completer_Median = median(completer),
+    Dropout_N        = length(dropped),
+    Dropout_Median   = median(dropped),
+    W                = round(unname(test$statistic), 1),
+    p_value          = round(test$p.value, 4)
+  )
+}))
+cat("\nStep 3: Continuous variables (Wilcoxon rank-sum)\n")
+print(continuous_comparisons, row.names = FALSE)
+
+# Step 4: Categorical variables
+# Test: chi-square, or Fisher's exact if any expected count is below 5.
+# Fisher's exact has no test statistic or df, so Cramer's V is reported for
+# every variable as a common measure of the size of the difference.
+categorical_comparisons <- dplyr::bind_rows(lapply(categorical_vars, function(v) {
+  tbl <- table(as.character(SIMOA_eligible[[v]]), dropout)
+  if (nrow(tbl) < 2 || ncol(tbl) < 2) {
+    message("Skipped ", v, ": fewer than 2 categories or groups")
+    return(NULL)
+  }
+  chi <- suppressWarnings(chisq.test(tbl, correct = FALSE))
+  use_fisher <- min(chi$expected) < 5
+  p <- if (use_fisher) {
+    fisher.test(tbl, simulate.p.value = TRUE, B = 10000)$p.value
+  } else {
+    chi$p.value
+  }
+  data.frame(
+    Variable    = v,
+    Completer_N = sum(tbl[, "0"]),
+    Dropout_N   = sum(tbl[, "1"]),
+    Test        = if (use_fisher) "Fisher's exact" else
+      sprintf("Chi-square(%d) = %.2f", as.integer(chi$parameter), chi$statistic),
+    Cramers_V   = round(sqrt(unname(chi$statistic) /
+                               (sum(tbl) * (min(dim(tbl)) - 1))), 3),
+    p_value     = round(p, 4)
+  )
+}))
+cat("\nStep 4: Categorical variables\n")
+print(categorical_comparisons, row.names = FALSE)
+
+# Counts and percentages for each category, by group
+categorical_breakdown <- dplyr::bind_rows(lapply(categorical_vars, function(v) {
+  tbl <- table(as.character(SIMOA_eligible[[v]]), factor(dropout, levels = 0:1))
+  pct <- round(100 * prop.table(tbl, margin = 2), 1)
+  out <- data.frame(
+    Variable      = v,
+    Category      = rownames(tbl),
+    Completer_n   = as.integer(tbl[, "0"]),
+    Completer_pct = as.numeric(pct[, "0"]),
+    Dropout_n     = as.integer(tbl[, "1"]),
+    Dropout_pct   = as.numeric(pct[, "1"])
+  )
+  out[order(suppressWarnings(as.numeric(out$Category)), out$Category), ]
+}))
+cat("\nCategory breakdown by group (percentages are within group)\n")
+print(categorical_breakdown, row.names = FALSE)
+
+# Step 5: Save
+write.csv(dropout_check,
+          file.path(out_dir, "dropout_proxy_check.csv"), row.names = FALSE)
+write.csv(dropout_summary,
+          file.path(out_dir, "dropout_summary.csv"), row.names = FALSE)
+write.csv(continuous_comparisons,
+          file.path(out_dir, "dropout_continuous_comparisons.csv"),
+          row.names = FALSE)
+write.csv(categorical_comparisons,
+          file.path(out_dir, "dropout_categorical_comparisons.csv"),
+          row.names = FALSE)
+# Category counts can be very small, so this table stays in the private folder
+write.csv(categorical_breakdown,
+          file.path(private_dir, "02_dropout_categorical_breakdown.csv"),
+          row.names = FALSE)
+cat("\nSaved results to:", out_dir, "\n")
+```
+
+## Dropout Predictors
+```{r}
+#| label: Dropout Predictors
+
+# Purpose: Test whether dropout is related to the outcome, identify which
+#          earlier variables independently predict dropout, and summarize what
+#          this means for multiple imputation.
+# Input:   SIMOA_eligible with dropout_before_personality (from previous chunk)
+# Output:  dropout_predictors (variables to include in the imputation model)
+
+library(broom)
+
+out_dir <- here("outputs", "03_dropout_predictors")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+if (!"dropout_before_personality" %in% names(SIMOA_eligible)) {
+  stop("Run Chunk 02 first to create dropout_before_personality.")
+}
+
+set.seed(2026)  # Fisher's exact p-values are simulated
+
+continuous_vars  <- intersect(
+  c("age", "med_quant", "osss_3_score", "phq2_score"),
+  names(SIMOA_eligible))
+categorical_vars <- intersect(
+  c("sex", "gender", "prov_terr", "education",
+    "income", "employment", "driving_freq"),
+  names(SIMOA_eligible))
+
+# Step 1: Is dropout related to discontinuation status?
+outcome_tbl <- table(freq_dich = SIMOA_eligible$freq_dich,
+                     dropout   = SIMOA_eligible$dropout_before_personality)
+chi <- suppressWarnings(chisq.test(outcome_tbl))
+use_fisher <- min(chi$expected) < 5
+outcome_p <- if (use_fisher) fisher.test(outcome_tbl)$p.value else chi$p.value
+
+outcome_test <- data.frame(
+  Test      = if (use_fisher) "Fisher's exact" else "Chi-square",
+  Statistic = if (use_fisher) NA_real_ else round(unname(chi$statistic), 3),
+  df        = if (use_fisher) NA_real_ else unname(chi$parameter),
+  p_value   = round(outcome_p, 4)
+)
+cat("Step 1: Dropout by discontinuation status\n")
+print(addmargins(outcome_tbl))
+print(outcome_test, row.names = FALSE)
+
+# Step 2: Logistic regression predicting dropout
+# Categorical variables are converted to factors so their numeric codes are not
+# treated as quantities. Only complete cases on the predictors are used.
+model_data <- SIMOA_eligible %>%
+  dplyr::select(dropout_before_personality,
+                dplyr::all_of(c(continuous_vars, categorical_vars))) %>%
+  dplyr::mutate(dplyr::across(dplyr::all_of(categorical_vars),
+                              ~ factor(as.character(.x)))) %>%
+  na.omit() %>%
+  droplevels()
+
+# Remove predictors that do not vary in the complete cases
+varies <- vapply(model_data, function(x) length(unique(x)) > 1, logical(1))
+if (any(!varies)) {
+  message("Dropped (no variation): ", paste(names(which(!varies)), collapse = ", "))
+}
+model_data <- model_data[, varies, drop = FALSE]
+if (!"dropout_before_personality" %in% names(model_data)) {
+  stop("No dropouts (or no completers) have complete predictor data.")
+}
+
+dropout_model <- glm(dropout_before_personality ~ .,
+                     data = model_data, family = binomial())
+
+n_events <- min(table(model_data$dropout_before_personality))
+n_params <- dropout_model$rank - 1
+model_info <- data.frame(
+  N_eligible       = nrow(SIMOA_eligible),
+  N_in_model       = nrow(model_data),
+  Smaller_group_N  = n_events,
+  N_parameters     = n_params,
+  Events_per_param = round(n_events / n_params, 1)
+)
+cat("\nStep 2: Dropout model\n")
+print(model_info, row.names = FALSE)
+if (model_info$Events_per_param < 10) {
+  warning("Fewer than 10 events per parameter. Treat estimates as unstable.")
+}
+
+coefficients_table <- broom::tidy(dropout_model) %>%
+  dplyr::filter(term != "(Intercept)") %>%
+  dplyr::mutate(
+    OR       = round(exp(estimate), 3),
+    CI_lower = round(exp(estimate - 1.96 * std.error), 3),
+    CI_upper = round(exp(estimate + 1.96 * std.error), 3),
+    p_value  = round(p.value, 4)
+  ) %>%
+  dplyr::select(term, OR, CI_lower, CI_upper, p_value)
+if (any(is.na(dropout_model$coefficients)) ||
+    any(coefficients_table$CI_upper > 1000, na.rm = TRUE)) {
+  warning("Some coefficients cannot be estimated reliably. ",
+          "Look for sparse or overlapping categories, such as sex and gender.")
+}
+print(as.data.frame(coefficients_table), row.names = FALSE)
+
+# Step 3: One overall test per variable (likelihood ratio)
+lrt <- drop1(dropout_model, test = "LRT")[-1, ]
+variable_tests <- data.frame(
+  Variable = rownames(lrt),
+  df       = lrt$Df,
+  LRT      = round(lrt$LRT, 3),
+  p_value  = round(lrt$`Pr(>Chi)`, 4)
+) %>%
+  dplyr::arrange(p_value)
+cat("\nStep 3: Overall test for each variable\n")
+print(variable_tests, row.names = FALSE)
+
+dropout_predictors <- variable_tests %>%
+  dplyr::filter(p_value < .05) %>%
+  dplyr::pull(Variable)
+
+# Step 4: Missing data assessment
+# These tests can show evidence against MCAR. They cannot confirm MCAR or MAR,
+# and they cannot detect MNAR, which depends on the unobserved values.
+outcome_related <- outcome_p < .05
+assessment <- c(
+  paste0("Dropout related to outcome: ", if (outcome_related) "Yes" else
+         "No significant association"),
+  paste0("Independent predictors of dropout: ",
+         if (length(dropout_predictors) > 0)
+           paste(dropout_predictors, collapse = ", ") else "None at p < .05"),
+  if (outcome_related || length(dropout_predictors) > 0) {
+    "MCAR is unlikely because dropout is related to observed variables."
+  } else {
+    "No evidence against MCAR, but this does not confirm it."
+  },
+  "Include the outcome and any predictors of dropout in the imputation model.",
+  "Report a complete-case sensitivity analysis.",
+  "MNAR cannot be ruled out and should be noted as a limitation."
+)
+cat("\nStep 4: Missing data assessment\n")
+cat(paste0("  - ", assessment), sep = "\n")
+
+# Step 5: Save (group-level results only)
+write.csv(as.data.frame(outcome_tbl),
+          file.path(out_dir, "dropout_by_outcome_counts.csv"), row.names = FALSE)
+write.csv(outcome_test,
+          file.path(out_dir, "dropout_by_outcome_test.csv"), row.names = FALSE)
+write.csv(model_info,
+          file.path(out_dir, "dropout_model_info.csv"), row.names = FALSE)
+write.csv(coefficients_table,
+          file.path(out_dir, "dropout_model_coefficients.csv"), row.names = FALSE)
+write.csv(variable_tests,
+          file.path(out_dir, "dropout_model_variable_tests.csv"), row.names = FALSE)
+writeLines(assessment, file.path(out_dir, "missing_data_assessment.txt"))
+cat("\nSaved results to:", out_dir, "\n")
+```
+
+## Variable Coalescing
+```{r}
+#| label: Variable Coalescing
+
+# Purpose: Stoppers and continuers saw differently worded versions of the same
+#          items. Combine each pair into one column.
+#            Continuers (freq_dich = 2):    base items, e.g., benefit_1
+#            Stoppers   (freq_dich = 0, 1): v2 items,   e.g., benefit_1_v2
+# Input:   SIMOA_eligible (from previous chunk)
+# Output:  SIMOA_prep (working dataset for Chunks 05 to 08)
+
+out_dir <- here("outputs", "04_harmonize_versions")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+SIMOA_prep <- SIMOA_eligible
+is_stopper <- SIMOA_prep$freq_dich %in% c(0, 1)
+
+# Step 1: Rating items (unseen items are NA, so the two columns can be merged)
+paired_items <- c(
+  paste0("benefit_", c(1, 4, 5, 6)),
+  paste0("side_effects_", 1:4),
+  paste0("adls_", 1:2),
+  paste0("dependence_", 1:3),
+  paste0("motivation_", 1:3),
+  "capability_1", "capability",
+  paste0("desires_", 1:2),
+  paste0("inf_hcp_", c(1, 3))
+)
+
+harmonize_summary <- bind_rows(lapply(paired_items, function(item) {
+  base <- SIMOA_eligible[[item]]
+  v2   <- SIMOA_eligible[[paste0(item, "_v2")]]
+  if (is.null(base) || is.null(v2)) {
+    warning(item, ": base or v2 column not found")
+    return(NULL)
+  }
+  data.frame(
+    Item       = item,
+    Base_only  = sum(!is.na(base) & is.na(v2)),
+    V2_only    = sum(is.na(base) & !is.na(v2)),
+    Both       = sum(!is.na(base) & !is.na(v2)),
+    Neither    = sum(is.na(base) & is.na(v2))
+  )
+}))
+
+for (item in harmonize_summary$Item) {
+  v2_name <- paste0(item, "_v2")
+  SIMOA_prep[[item]]    <- coalesce(SIMOA_prep[[item]], SIMOA_prep[[v2_name]])
+  SIMOA_prep[[v2_name]] <- NULL
+}
+
+print(harmonize_summary, row.names = FALSE)
+if (any(harmonize_summary$Both > 0)) {
+  warning("Some participants answered both versions. The base answer was kept.")
+}
+
+# Step 2: Withdrawal checkboxes
+# REDCap exports unseen checkboxes as 0, not NA, so merging would keep the
+# wrong zeros. Stoppers' values are copied over directly instead.
+wdl_base <- paste0("stop_wdl_exp___", 0:4)
+wdl_v2   <- paste0("stop_wdl_exp_2___", 0:4)
+
+missing_wdl <- setdiff(c(wdl_base, wdl_v2), names(SIMOA_eligible))
+if (length(missing_wdl) > 0) {
+  stop("Withdrawal columns not found: ", paste(missing_wdl, collapse = ", "))
+}
+if (!any(SIMOA_eligible[is_stopper, wdl_v2[-1]] == 1, na.rm = TRUE)) {
+  stop("No stopper reported a withdrawal symptom. Check the REDCap export.")
+}
+
+SIMOA_prep[is_stopper, wdl_base] <- SIMOA_eligible[is_stopper, wdl_v2]
+SIMOA_prep[wdl_v2] <- NULL
+
+# Step 3: Save (group-level results only)
+write.csv(harmonize_summary,
+          file.path(out_dir, "harmonization_summary.csv"), row.names = FALSE)
+cat("\nSaved results to:", out_dir, "\n")
+```
+
+## Withdrawal Variable Coding
+```{r}
+#| label: Withdrawal Variable Coding
+
+# Purpose: Create two variables from the harmonized withdrawal checkboxes.
+#            wdl_symptom_count:     number of symptom types (0 to 4)
+#            stop_wdl_exp_combined: unordered factor with 3 levels
+# Input:   SIMOA_prep (from previous chunk)
+# Output:  SIMOA_prep with both variables added
+# Note:    Anxiety only, other mental health only, and physical only were too
+#          rare to model separately (about 14 people combined), so they are
+#          grouped with multiple symptoms as "Other withdrawal symptoms".
+#          People who ticked nothing, including "none", are set to NA and
+#          imputed.
+
+out_dir <- here("outputs", "05_withdrawal_variables")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Checkboxes: 0 = none, 1 = insomnia, 2 = anxiety, 3 = other MH, 4 = physical
+wdl_ticked    <- sapply(SIMOA_prep[paste0("stop_wdl_exp___", 0:4)],
+                        function(x) x %in% 1)
+wdl_responded <- rowSums(wdl_ticked) > 0
+wdl_none      <- wdl_ticked[, 1]
+wdl_count     <- rowSums(wdl_ticked[, 2:5])
+
+if (any(wdl_none & wdl_count > 0)) {
+  warning(sum(wdl_none & wdl_count > 0),
+          " participant(s) ticked both 'none' and a symptom. ",
+          "They are coded as no withdrawal, but their symptom count is kept.")
+}
+
+SIMOA_prep <- SIMOA_prep %>%
+  mutate(
+    wdl_symptom_count = ifelse(wdl_responded, wdl_count, NA),
+    stop_wdl_exp_combined = factor(
+      case_when(
+        !wdl_responded                   ~ NA_character_,
+        wdl_none                         ~ "No withdrawal",
+        wdl_count == 1 & wdl_ticked[, 2] ~ "Insomnia only",
+        TRUE                             ~ "Other withdrawal symptoms"
+      ),
+      levels = c("No withdrawal", "Insomnia only", "Other withdrawal symptoms")
+    )
+  )
+
+withdrawal_summary <- SIMOA_prep %>%
+  mutate(Group = ifelse(freq_dich == 2, "Continuer", "Stopper")) %>%
+  count(Group, Withdrawal = stop_wdl_exp_combined) %>%
+  group_by(Group) %>%
+  mutate(Percent = round(100 * n / sum(n), 1)) %>%
+  ungroup()
+
+print(as.data.frame(withdrawal_summary), row.names = FALSE)
+
+write.csv(withdrawal_summary,
+          file.path(out_dir, "withdrawal_by_group.csv"), row.names = FALSE)
+cat("\nSaved results to:", out_dir, "\n")
+```
+
+## Diazepam Equivalents (mg/day)
+```{r}
+#| label: Average Daily Diazepam Dose Equivalent
+
+# Purpose: Calculate each participant's average daily BZRA dose in diazepam
+#          equivalents (mg/day), summed across all BZRAs they use.
+# Input:   SIMOA_prep (from previous chunk)
+# Output:  SIMOA_prep with bzra_daily_diazepam_eq added
+# Formula: sum over drugs of (days per week x dose in mg x 5 / equivalent) / 7
+#          "Equivalent" is the dose of that drug equal to 5 mg of diazepam.
+# Example: Zopiclone 7.5 mg every night = 7 x 7.5 x 5 / 7.5 / 7 = 5 mg/day
+# Note:    This is a weekly average, so it understates the dose taken on a given
+#          night by people who do not use a BZRA every day.
+# Missing: A drug the person does not use counts as 0. If the dose or frequency
+#          of a drug they do use is missing, the total is NA and is imputed.
+
+out_dir <- here("outputs", "06_bzra_dose_equivalents")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+# One row per drug: c_sp___ number, column prefixes, checkbox doses, and the
+# dose in mg equal to 5 mg of diazepam.
+# Prefixes differ because the REDCap field names are not consistent.
+drug <- function(sp, freq_curr, freq_past, dose, other, mg, equivalent) {
+  list(sp = sp, freq = c(curr = freq_curr, past = freq_past),
+       dose = dose, other = other, mg = mg, equivalent = equivalent)
+}
+bzra_drugs <- list(
+  alprazolam       = drug(1,  "alp",   "alp",    "alp",    "alp",    c(0.25, 0.5, 1, 1.5, 2, 2.5, 3), 0.5),
+  bromazepam       = drug(2,  "brom",  "brom",   "brom",   "brom",   c(1.5, 3, 4.5, 6, 9, 12, 18),    3),
+  chlordiazepoxide = drug(3,  "chlo",  "chlor",  "chlo",   "chlo",   c(5, 10, 20, 25, 50),            25),
+  clonazepam       = drug(4,  "clon",  "clon",   "clon",   "clo",    c(0.25, 0.5, 1, 1.5, 2, 3, 4),   0.375),
+  diazepam         = drug(5,  "dia",   "diaz",   "dia",    "dia",    c(1, 2, 2.5, 4, 5, 10, 20),      5),
+  eszopiclone      = drug(6,  "eszo",  "eszo",   "eszo",   "eszo",   c(0.5, 1, 2, 3, 4, 4.5, 6),      3),
+  flurazepam       = drug(7,  "flur",  "flur",   "flura",  "flur",   c(15, 30),                       15),
+  lorazepam        = drug(8,  "lor",   "loraz",  "loraz",  "loraz",  c(0.25, 0.5, 1, 1.5, 2, 3, 4),   1),
+  nitrazepam       = drug(9,  "nitra", "nitraz", "nitraz", "nitraz", c(2.5, 5, 7.5, 10, 15, 20),      2.5),
+  oxazepam         = drug(10, "oxaz",  "oxaz",   "oxaz",   "oxaz",   c(5, 10, 15, 22.5, 30, 45, 60),  15),
+  temazepam        = drug(11, "temaz", "temaz",  "temaz",  "temaz",  c(15, 30),                       10),
+  triazolam        = drug(12, "triaz", "triaz",  "triaz",  "triaz",  c(0.0625, 0.125, 0.25, 0.5),     0.25),
+  zolpidem         = drug(13, "zolp",  "zolpi",  "zolp",   "zolpi",  c(5, 10, 15),                    10),
+  zopiclone        = drug(14, "zopi",  "zopi",   "zopi",   "zopi",   c(2.5, 3.75, 5, 7.5),            7.5)
+)
+
+reference_mg <- 5  # diazepam dose that the equivalents are based on
+
+# Days per week for frequency codes 1 to 8
+days_per_week <- c(7, 6, 5, 4, 3, 2, 1, 0.5)
+
+# Return a column, or NA with a warning if the name is not in the data
+get_col <- function(name) {
+  if (name %in% names(SIMOA_prep)) return(SIMOA_prep[[name]])
+  warning("Column not found, treated as missing: ", name)
+  rep(NA, nrow(SIMOA_prep))
+}
+
+# Frequency and dose for one drug in one period ("curr" or "past")
+read_drug <- function(d, period) {
+  freq  <- days_per_week[match(get_col(paste0(d$freq[[period]], "_use_freq_", period)), 1:8)]
+  ticks <- sapply(seq_along(d$mg), function(i) {
+    get_col(paste0(d$dose, "_24dose_", period, "___", i)) %in% 1
+  })
+  other_raw <- as.character(get_col(paste0(d$other, "_mg_other_", period)))
+  other     <- suppressWarnings(as.numeric(other_raw))
+  first     <- apply(ticks, 1, function(x) which(x)[1])
+  data.frame(
+    weekly     = freq * coalesce(other, d$mg[first]) *
+      reference_mg / d$equivalent,
+    multi_tick = rowSums(ticks) > 1 & is.na(other),
+    text_dose  = !is.na(other_raw) & trimws(other_raw) != "" & is.na(other)
+  )
+}
+
+# Continuers use current dose, stoppers use past dose
+is_stopper <- SIMOA_prep$freq_dich %in% c(0, 1)
+drug_results <- lapply(bzra_drugs, function(d) {
+  uses <- get_col(paste0("c_sp___", d$sp)) %in% 1
+  out  <- read_drug(d, "curr")
+  past <- read_drug(d, "past")
+  out[is_stopper, ] <- past[is_stopper, ]
+  out[!uses, ] <- list(0, FALSE, FALSE)
+  out
+})
+weekly_eq <- sapply(drug_results, `[[`, "weekly")
+
+SIMOA_prep$bzra_daily_diazepam_eq <- unname(rowSums(weekly_eq)) / 7
+
+# Checks
+cat("Drug entries with more than one dose ticked (lowest dose used): ",
+    sum(sapply(drug_results, `[[`, "multi_tick")), "\n",
+    "Drug entries with a typed dose that is not a number: ",
+    sum(sapply(drug_results, `[[`, "text_dose")), "\n",
+    "Highest daily dose in mg diazepam (check for data entry errors): ",
+    round(max(SIMOA_prep$bzra_daily_diazepam_eq, na.rm = TRUE), 2), "\n\n", sep = "")
+
+dose_summary <- SIMOA_prep %>%
+  mutate(Group = ifelse(freq_dich == 2, "Continuer", "Stopper")) %>%
+  group_by(Group) %>%
+  summarise(
+    N         = n(),
+    N_missing = sum(is.na(bzra_daily_diazepam_eq)),
+    Mean_mg   = round(mean(bzra_daily_diazepam_eq, na.rm = TRUE), 2),
+    SD_mg     = round(sd(bzra_daily_diazepam_eq, na.rm = TRUE), 2),
+    Median_mg = round(median(bzra_daily_diazepam_eq, na.rm = TRUE), 2)
+  )
+print(as.data.frame(dose_summary), row.names = FALSE)
+
+drug_users <- data.frame(
+  Drug              = names(bzra_drugs),
+  N_with_dose       = colSums(weekly_eq > 0, na.rm = TRUE),
+  N_missing_dose    = colSums(is.na(weekly_eq)),
+  Mean_mg_per_day   = round(apply(weekly_eq, 2, function(x)
+    mean(x[x > 0], na.rm = TRUE)) / 7, 2)
+)
+print(drug_users, row.names = FALSE)
+
+# Some drugs have very few users, so that table stays in the private folder
+write.csv(dose_summary,
+          file.path(out_dir, "dose_by_group.csv"), row.names = FALSE)
+write.csv(drug_users,
+          file.path(private_dir, "06_dose_by_drug.csv"), row.names = FALSE)
+cat("\nSaved results to:", out_dir, "\n")
+```
+
+## Health Variable Recoding
+```{r}
+#| label: Health Variable Recoding
+
+# Purpose: Clean falls, sleep aids, length of use, alcohol use, health
+#          condition counts, and general health.
+# Input:   SIMOA_prep (from previous chunk) and SIMOA_eligible (original values)
+# Output:  SIMOA_prep with recoded variables
+
+out_dir <- here("outputs", "07_recode_health_variables")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Step 1: Falls and sleep aids (blank = 0, meaning no fall or never uses)
+# fall2: 0 = no fall, 1 = minor injury, 2 = serious injury, 3 = fall, no injury
+sleep_aids   <- c("alc_sleep", "can_sleep", "melatonin_use", "op_sleep")
+zero_if_blank <- c("fall2", sleep_aids)
+for (v in zero_if_blank) {
+  SIMOA_prep[[v]] <- coalesce(as.numeric(SIMOA_eligible[[v]]), 0)
+}
+
+# Step 2: Length of use in years (text to number)
+# Negative values are entry errors, so they are set to NA and imputed
+length_raw <- suppressWarnings(as.numeric(SIMOA_eligible$c_lengthofuse))
+SIMOA_prep$c_lengthofuse <- ifelse(length_raw < 0, NA, length_raw)
+
+# Step 3: Alcohol use, combining the sex-specific questions
+#   0 = never, 1 = less than weekly, 2 = moderate, 3 = high, 4 = very high
+#   Women (sex = 1) are coded 0 to 4. Men (sex = 2) are coded 1 to 5.
+SIMOA_prep <- SIMOA_prep %>%
+  mutate(alc_use = case_when(
+    sex == 1 ~ as.numeric(alc_use_wmn),
+    sex == 2 ~ as.numeric(alc_use_men) - 1
+  ))
+
+# Step 4: Health condition counts (the ___0 "none" box is not counted)
+count_conditions <- function(prefix) {
+  cols <- grep(paste0("^", prefix, "___"), names(SIMOA_prep), value = TRUE)
+  if (length(cols) < 2) stop("No checkboxes found for ", prefix)
+  ticked <- sapply(SIMOA_prep[cols], function(x) x %in% 1)
+  cat(prefix, ": ", length(cols) - 1, " conditions counted, ",
+      sum(rowSums(ticked) == 0), " participants ticked nothing\n", sep = "")
+  unname(rowSums(ticked[, cols != paste0(prefix, "___0"), drop = FALSE]))
+}
+SIMOA_prep$n_physical_conditions <- count_conditions("phys_health_con")
+SIMOA_prep$n_ment_conditions     <- count_conditions("ment_health_con")
+SIMOA_prep$n_sleep_conditions    <- count_conditions("sleep_health_con")
+
+# Step 5: General health (exported as one column or as five checkboxes)
+gen_health_code <- if ("gen_health" %in% names(SIMOA_eligible)) {
+  SIMOA_eligible$gen_health
+} else {
+  ticked <- sapply(SIMOA_eligible[paste0("gen_health___", 1:5)],
+                   function(x) x %in% 1)
+  ifelse(rowSums(ticked) == 1, max.col(ticked, ties.method = "first"), NA)
+}
+SIMOA_prep$gen_health <- factor(
+  gen_health_code, levels = 1:5,
+  labels = c("Poor", "Fair", "Good", "Very good", "Excellent"), ordered = TRUE
+)
+
+# Step 6: Summarize and save (group-level results only)
+blanks_recoded <- data.frame(
+  Variable = c(zero_if_blank, "c_lengthofuse", "c_lengthofuse"),
+  Change   = c(rep("Blank set to 0", length(zero_if_blank)),
+               "Negative set to NA", "Text that is not a number set to NA"),
+  N = c(sapply(zero_if_blank, function(v) sum(is.na(SIMOA_eligible[[v]]))),
+        sum(length_raw < 0, na.rm = TRUE),
+        sum(is.na(length_raw) & !is.na(SIMOA_eligible$c_lengthofuse) &
+              trimws(as.character(SIMOA_eligible$c_lengthofuse)) != ""))
+)
+cat("\nValues changed during recoding\n")
+print(blanks_recoded, row.names = FALSE)
+
+numeric_vars <- c(zero_if_blank, "c_lengthofuse", "alc_use",
+                  "n_physical_conditions", "n_ment_conditions",
+                  "n_sleep_conditions")
+recoded_summary <- bind_rows(lapply(numeric_vars, function(v) {
+  x <- SIMOA_prep[[v]]
+  data.frame(Variable = v, N = sum(!is.na(x)), N_missing = sum(is.na(x)),
+             Mean = round(mean(x, na.rm = TRUE), 2),
+             SD = round(sd(x, na.rm = TRUE), 2),
+             Median = median(x, na.rm = TRUE))
+}))
+cat("\nRecoded variables\n")
+print(recoded_summary, row.names = FALSE)
+cat("\nGeneral health\n")
+print(table(SIMOA_prep$gen_health, useNA = "ifany"))
+
+write.csv(blanks_recoded,
+          file.path(out_dir, "values_changed.csv"), row.names = FALSE)
+write.csv(recoded_summary,
+          file.path(out_dir, "recoded_variable_summary.csv"), row.names = FALSE)
+cat("\nSaved results to:", out_dir, "\n")
+```
+
+## Reverse Coding Measures
+```{r}
+#| label: Reverse Coding Measures
+
+# Purpose: Reverse score BFI-10 and SURPS items. Reversed items get the suffix
+#          _r and the originals are kept. DBAS-16 and CISS-21 need no reversal.
+# Input:   SIMOA_prep (from previous chunk)
+# Output:  SIMOA_prep with reversed items, plus bfi_scored and surps_scored
+#          (the item names to use for scoring)
+
+out_dir <- here("outputs", "08_reverse_score_psychological_items")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+bfi_items     <- c("reserved", "trusting", "lazy", "relaxed", "few_interests",
+                   "outgoing", "find_fault", "thorough", "nervous", "imagination")
+surps_items   <- paste0("surps", 1:23)
+bfi_reverse   <- c("reserved", "lazy", "relaxed", "few_interests", "find_fault")
+surps_reverse <- paste0("surps", c(1, 4, 7, 13, 20, 23))
+
+# Reversed score = (scale maximum + 1) - original score
+reverse_max <- c(setNames(rep(5, length(bfi_reverse)), bfi_reverse),
+                 setNames(rep(4, length(surps_reverse)), surps_reverse))
+
+reverse_check <- bind_rows(lapply(names(reverse_max), function(item) {
+  x <- as.numeric(SIMOA_prep[[item]])
+  if (any(x < 1 | x > reverse_max[[item]], na.rm = TRUE)) {
+    warning(item, " has values outside 1 to ", reverse_max[[item]])
+  }
+  SIMOA_prep[[paste0(item, "_r")]] <<- reverse_max[[item]] + 1 - x
+  data.frame(Item = item, Scale_max = reverse_max[[item]],
+             Mean_original = round(mean(x, na.rm = TRUE), 2),
+             Mean_reversed = round(reverse_max[[item]] + 1 - mean(x, na.rm = TRUE), 2))
+}))
+print(reverse_check, row.names = FALSE)
+
+bfi_scored   <- ifelse(bfi_items %in% bfi_reverse, paste0(bfi_items, "_r"), bfi_items)
+surps_scored <- ifelse(surps_items %in% surps_reverse, paste0(surps_items, "_r"), surps_items)
+
+write.csv(reverse_check,
+          file.path(out_dir, "reverse_scoring_check.csv"), row.names = FALSE)
+cat("\nSaved results to:", out_dir, "\n")
+```
+
+## Analysis Dataset
+```{r}
+#| label: Creating Dataset for Downstream Analysis
+
+# Purpose: Keep only the variables needed for imputation and modelling, and
+#          record which model set each one belongs to.
+# Input:   SIMOA_prep (from previous chunk)
+# Output:  SIMOA_analysis and analysis_variable_lists
+# Note:    Composite scores are calculated after imputation. Their items and
+#          scoring are defined here.
+
+out_dir <- here("outputs", "09_analysis_dataset")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Step 1: Define variables by group
+variable_groups <- list(
+  outcome           = "freq_dich",
+  demographics      = c("age", "sex", "prov_terr", "education", "employment",
+                        "driving_freq", "income"),
+  health            = c("phq2_score", "osss_3_score", "gen_health", "med_quant"),
+  length_of_use     = "c_lengthofuse",
+  fall              = "fall2",
+  condition_counts  = c("n_physical_conditions", "n_ment_conditions",
+                        "n_sleep_conditions"),
+  sleep_aids        = sleep_aids,
+  alcohol           = "alc_use",
+  bzra_dose         = "bzra_daily_diazepam_eq",
+  benefit_items     = paste0("benefit_", c(1, 4, 5, 6)),
+  side_effect_items = paste0("side_effects_", 1:4),
+  adl_items         = paste0("adls_", 1:2),
+  dependence_items  = paste0("dependence_", 1:3),
+  motivation_items  = paste0("motivation_", 1:3),
+  capability_items  = c("capability_1", "capability"),
+  desires_items     = paste0("desires_", 1:2),
+  hcp_items         = paste0("inf_hcp_", c(1, 3)),
+  withdrawal        = c("stop_wdl_exp_combined", "wdl_symptom_count"),
+  dbas              = c("dbas1", paste0("dbas_", 2:16)),
+  bfi               = bfi_scored,
+  surps             = surps_scored,
+  ciss              = paste0("ciss", 1:21)
+)
+
+# Step 2: Build the dataset
+all_vars     <- unlist(variable_groups, use.names = FALSE)
+missing_vars <- setdiff(all_vars, names(SIMOA_prep))
+if (length(missing_vars) > 0) {
+  warning("Not found and left out: ", paste(missing_vars, collapse = ", "))
+}
+SIMOA_analysis <- SIMOA_prep %>%
+  dplyr::select(all_of(intersect(all_vars, names(SIMOA_prep))))
+
+# Step 3: Variable inventory
+model_set <- function(group) {
+  case_when(
+    group == "outcome"                              ~ "Outcome",
+    group == "demographics"                         ~ "Sociodemographic",
+    group %in% c("dbas", "bfi", "surps", "ciss")    ~ "Psychological",
+    TRUE                                            ~ "Clinical and BZRA-specific"
+  )
+}
+variable_inventory <- data.frame(
+  Variable = all_vars,
+  Group    = rep(names(variable_groups), lengths(variable_groups))
+) %>%
+  dplyr::filter(Variable %in% names(SIMOA_analysis)) %>%
+  mutate(
+    Model_set   = model_set(Group),
+    Class       = sapply(SIMOA_analysis[Variable], function(x) class(x)[1]),
+    N_missing   = sapply(SIMOA_analysis[Variable], function(x) sum(is.na(x))),
+    Pct_missing = round(100 * N_missing / nrow(SIMOA_analysis), 1)
+  )
+
+print(variable_inventory, row.names = FALSE)
+cat("\nItems and variables per model set\n")
+print(table(variable_inventory$Model_set))
+cat("\nAnalysis dataset: ", nrow(SIMOA_analysis), " participants, ",
+    ncol(SIMOA_analysis), " variables\n", sep = "")
+
+# Step 4: Variable lists for later chunks
+composite <- function(items, reverse = NULL) {
+  c(list(items = items, reverse = reverse),
+    if (!is.null(reverse)) list(scale_max = 5))
+}
+analysis_variable_lists <- c(
+  lapply(variable_groups, intersect, names(SIMOA_analysis)),
+  list(
+    bfi_reversed   = paste0(bfi_reverse, "_r"),
+    surps_reversed = paste0(surps_reverse, "_r"),
+    composites = list(
+      benefitsC     = composite(variable_groups$benefit_items),
+      side_effectsC = composite(variable_groups$side_effect_items),
+      adlsC         = composite(variable_groups$adl_items),
+      dependenceC   = composite(variable_groups$dependence_items),
+      motivationC   = composite(variable_groups$motivation_items),
+      capabilityC   = composite(variable_groups$capability_items, "capability"),
+      pharmacistC   = composite(c("desires_2", "inf_hcp_3"), "inf_hcp_3"),
+      prescriberC   = composite(c("desires_1", "inf_hcp_1"), "inf_hcp_1")
+    ),
+    n_observations = nrow(SIMOA_analysis),
+    n_variables    = ncol(SIMOA_analysis)
+  )
+)
+
+# Step 5: Save (participant data stays private)
+write.csv(variable_inventory,
+          file.path(out_dir, "variable_inventory.csv"), row.names = FALSE)
+saveRDS(SIMOA_analysis, file.path(private_dir, "09_SIMOA_analysis.rds"))
+saveRDS(analysis_variable_lists,
+        file.path(private_dir, "09_analysis_variable_lists.rds"))
+cat("\nSaved results to:", out_dir, "\n")
+```
+
+
+
+
+
+
+
+
+
+
+
 
 
 
