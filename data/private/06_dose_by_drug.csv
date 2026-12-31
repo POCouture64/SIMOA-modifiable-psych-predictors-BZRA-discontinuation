@@ -1,0 +1,15 @@
+"Drug","N_with_dose","N_missing_dose","Mean_mg_per_day"
+"alprazolam",6,0,1.46
+"bromazepam",1,0,2.14
+"chlordiazepoxide",3,0,1.48
+"clonazepam",28,0,9.05
+"diazepam",20,1,7.36
+"eszopiclone",1,0,0.06
+"flurazepam",1,0,4.29
+"lorazepam",46,0,2.49
+"nitrazepam",2,0,9.29
+"oxazepam",16,1,4.42
+"temazepam",15,0,9.68
+"triazolam",6,2,3.54
+"zolpidem",18,2,3.55
+"zopiclone",304,5,2.57

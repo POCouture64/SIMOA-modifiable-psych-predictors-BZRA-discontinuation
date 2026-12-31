@@ -1,0 +1,5 @@
+"Variable","Completer_N","Completer_Median","Dropout_N","Dropout_Median","W","p_value"
+"age",355,72,67,73,12161,0.7694
+"med_quant",355,6,67,5,11606,0.7537
+"osss_3_score",354,10,67,11,11298.5,0.5357
+"phq2_score",355,1,67,1,10526,0.1147

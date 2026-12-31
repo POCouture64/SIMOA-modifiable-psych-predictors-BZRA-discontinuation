@@ -1,0 +1,118 @@
+"Variable","Group","Model_set","Class","N_missing","Pct_missing"
+"freq_dich","outcome","Outcome","numeric",0,0
+"age","demographics","Sociodemographic","numeric",0,0
+"sex","demographics","Sociodemographic","numeric",0,0
+"prov_terr","demographics","Sociodemographic","numeric",0,0
+"education","demographics","Sociodemographic","numeric",0,0
+"employment","demographics","Sociodemographic","numeric",1,0.2
+"driving_freq","demographics","Sociodemographic","numeric",39,9.2
+"income","demographics","Sociodemographic","numeric",9,2.1
+"phq2_score","health","Clinical and BZRA-specific","numeric",0,0
+"osss_3_score","health","Clinical and BZRA-specific","numeric",1,0.2
+"gen_health","health","Clinical and BZRA-specific","ordered",0,0
+"med_quant","health","Clinical and BZRA-specific","numeric",0,0
+"c_lengthofuse","length_of_use","Clinical and BZRA-specific","numeric",1,0.2
+"fall2","fall","Clinical and BZRA-specific","numeric",0,0
+"n_physical_conditions","condition_counts","Clinical and BZRA-specific","numeric",0,0
+"n_ment_conditions","condition_counts","Clinical and BZRA-specific","numeric",0,0
+"n_sleep_conditions","condition_counts","Clinical and BZRA-specific","numeric",0,0
+"alc_sleep","sleep_aids","Clinical and BZRA-specific","numeric",0,0
+"can_sleep","sleep_aids","Clinical and BZRA-specific","numeric",0,0
+"melatonin_use","sleep_aids","Clinical and BZRA-specific","numeric",0,0
+"op_sleep","sleep_aids","Clinical and BZRA-specific","numeric",0,0
+"alc_use","alcohol","Clinical and BZRA-specific","numeric",0,0
+"bzra_daily_diazepam_eq","bzra_dose","Clinical and BZRA-specific","numeric",10,2.4
+"benefit_1","benefit_items","Clinical and BZRA-specific","numeric",42,10
+"benefit_4","benefit_items","Clinical and BZRA-specific","numeric",44,10.4
+"benefit_5","benefit_items","Clinical and BZRA-specific","numeric",43,10.2
+"benefit_6","benefit_items","Clinical and BZRA-specific","numeric",44,10.4
+"side_effects_1","side_effect_items","Clinical and BZRA-specific","numeric",43,10.2
+"side_effects_2","side_effect_items","Clinical and BZRA-specific","numeric",44,10.4
+"side_effects_3","side_effect_items","Clinical and BZRA-specific","numeric",44,10.4
+"side_effects_4","side_effect_items","Clinical and BZRA-specific","numeric",51,12.1
+"adls_1","adl_items","Clinical and BZRA-specific","numeric",51,12.1
+"adls_2","adl_items","Clinical and BZRA-specific","numeric",52,12.3
+"dependence_1","dependence_items","Clinical and BZRA-specific","numeric",53,12.6
+"dependence_2","dependence_items","Clinical and BZRA-specific","numeric",55,13
+"dependence_3","dependence_items","Clinical and BZRA-specific","numeric",55,13
+"motivation_1","motivation_items","Clinical and BZRA-specific","numeric",55,13
+"motivation_2","motivation_items","Clinical and BZRA-specific","numeric",55,13
+"motivation_3","motivation_items","Clinical and BZRA-specific","numeric",55,13
+"capability_1","capability_items","Clinical and BZRA-specific","numeric",56,13.3
+"capability","capability_items","Clinical and BZRA-specific","numeric",56,13.3
+"desires_1","desires_items","Clinical and BZRA-specific","numeric",55,13
+"desires_2","desires_items","Clinical and BZRA-specific","numeric",56,13.3
+"inf_hcp_1","hcp_items","Clinical and BZRA-specific","numeric",56,13.3
+"inf_hcp_3","hcp_items","Clinical and BZRA-specific","numeric",56,13.3
+"stop_wdl_exp_combined","withdrawal","Clinical and BZRA-specific","factor",17,4
+"wdl_symptom_count","withdrawal","Clinical and BZRA-specific","numeric",17,4
+"dbas1","dbas","Psychological","numeric",67,15.9
+"dbas_2","dbas","Psychological","numeric",67,15.9
+"dbas_3","dbas","Psychological","numeric",67,15.9
+"dbas_4","dbas","Psychological","numeric",67,15.9
+"dbas_5","dbas","Psychological","numeric",67,15.9
+"dbas_6","dbas","Psychological","numeric",67,15.9
+"dbas_7","dbas","Psychological","numeric",67,15.9
+"dbas_8","dbas","Psychological","numeric",67,15.9
+"dbas_9","dbas","Psychological","numeric",67,15.9
+"dbas_10","dbas","Psychological","numeric",67,15.9
+"dbas_11","dbas","Psychological","numeric",67,15.9
+"dbas_12","dbas","Psychological","numeric",67,15.9
+"dbas_13","dbas","Psychological","numeric",67,15.9
+"dbas_14","dbas","Psychological","numeric",67,15.9
+"dbas_15","dbas","Psychological","numeric",67,15.9
+"dbas_16","dbas","Psychological","numeric",67,15.9
+"reserved_r","bfi","Psychological","numeric",67,15.9
+"trusting","bfi","Psychological","numeric",67,15.9
+"lazy_r","bfi","Psychological","numeric",67,15.9
+"relaxed_r","bfi","Psychological","numeric",67,15.9
+"few_interests_r","bfi","Psychological","numeric",67,15.9
+"outgoing","bfi","Psychological","numeric",67,15.9
+"find_fault_r","bfi","Psychological","numeric",67,15.9
+"thorough","bfi","Psychological","numeric",67,15.9
+"nervous","bfi","Psychological","numeric",67,15.9
+"imagination","bfi","Psychological","numeric",67,15.9
+"surps1_r","surps","Psychological","numeric",68,16.1
+"surps2","surps","Psychological","numeric",68,16.1
+"surps3","surps","Psychological","numeric",68,16.1
+"surps4_r","surps","Psychological","numeric",68,16.1
+"surps5","surps","Psychological","numeric",68,16.1
+"surps6","surps","Psychological","numeric",68,16.1
+"surps7_r","surps","Psychological","numeric",68,16.1
+"surps8","surps","Psychological","numeric",68,16.1
+"surps9","surps","Psychological","numeric",69,16.4
+"surps10","surps","Psychological","numeric",69,16.4
+"surps11","surps","Psychological","numeric",69,16.4
+"surps12","surps","Psychological","numeric",69,16.4
+"surps13_r","surps","Psychological","numeric",69,16.4
+"surps14","surps","Psychological","numeric",69,16.4
+"surps15","surps","Psychological","numeric",69,16.4
+"surps16","surps","Psychological","numeric",69,16.4
+"surps17","surps","Psychological","numeric",71,16.8
+"surps18","surps","Psychological","numeric",71,16.8
+"surps19","surps","Psychological","numeric",71,16.8
+"surps20_r","surps","Psychological","numeric",71,16.8
+"surps21","surps","Psychological","numeric",71,16.8
+"surps22","surps","Psychological","numeric",71,16.8
+"surps23_r","surps","Psychological","numeric",71,16.8
+"ciss1","ciss","Psychological","numeric",71,16.8
+"ciss2","ciss","Psychological","numeric",71,16.8
+"ciss3","ciss","Psychological","numeric",71,16.8
+"ciss4","ciss","Psychological","numeric",71,16.8
+"ciss5","ciss","Psychological","numeric",71,16.8
+"ciss6","ciss","Psychological","numeric",71,16.8
+"ciss7","ciss","Psychological","numeric",71,16.8
+"ciss8","ciss","Psychological","numeric",71,16.8
+"ciss9","ciss","Psychological","numeric",71,16.8
+"ciss10","ciss","Psychological","numeric",71,16.8
+"ciss11","ciss","Psychological","numeric",72,17.1
+"ciss12","ciss","Psychological","numeric",72,17.1
+"ciss13","ciss","Psychological","numeric",72,17.1
+"ciss14","ciss","Psychological","numeric",72,17.1
+"ciss15","ciss","Psychological","numeric",72,17.1
+"ciss16","ciss","Psychological","numeric",72,17.1
+"ciss17","ciss","Psychological","numeric",72,17.1
+"ciss18","ciss","Psychological","numeric",72,17.1
+"ciss19","ciss","Psychological","numeric",72,17.1
+"ciss20","ciss","Psychological","numeric",72,17.1
+"ciss21","ciss","Psychological","numeric",72,17.1

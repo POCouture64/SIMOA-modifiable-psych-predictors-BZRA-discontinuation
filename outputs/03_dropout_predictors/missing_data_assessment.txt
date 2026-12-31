@@ -1,0 +1,6 @@
+Dropout related to outcome: No significant association
+Independent predictors of dropout: None at p < .05
+No evidence against MCAR, but this does not confirm it.
+Include the outcome and any predictors of dropout in the imputation model.
+Report a complete-case sensitivity analysis.
+MNAR cannot be ruled out and should be noted as a limitation.

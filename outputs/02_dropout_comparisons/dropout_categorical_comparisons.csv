@@ -1,0 +1,8 @@
+"Variable","Completer_N","Dropout_N","Test","Cramers_V","p_value"
+"sex",355,67,"Chi-square(1) = 0.04",0.01,0.8322
+"gender",353,66,"Fisher's exact",0.028,0.8235
+"prov_terr",355,67,"Fisher's exact",0.141,0.5918
+"education",355,67,"Fisher's exact",0.128,0.0668
+"income",348,65,"Fisher's exact",0.048,0.9554
+"employment",355,66,"Fisher's exact",0.06,0.8707
+"driving_freq",327,56,"Fisher's exact",0.051,0.7144

@@ -1,0 +1,12 @@
+"Variable","df","LRT","p_value"
+"education",4,6.94,0.1391
+"prov_terr",10,13.092,0.2186
+"osss_3_score",1,1.212,0.2709
+"phq2_score",1,1.016,0.3135
+"age",1,0.608,0.4355
+"employment",3,1.983,0.576
+"sex",1,0.262,0.6088
+"med_quant",1,0.206,0.6496
+"gender",2,0.684,0.7105
+"driving_freq",3,0.908,0.8234
+"income",4,1.335,0.8554
